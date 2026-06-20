@@ -1,0 +1,872 @@
+{
+  "name": "Multi-System Data Synchronization and Conflict Resolution",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "id": "226395b7-ecd6-40e1-9290-0522611a9b93",
+      "name": "Hourly Sync Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "<__PLACEHOLDER_VALUE__SELECT * FROM table_name WHERE last_synced_at > NOW() - INTERVAL '2 hours'__>",
+        "options": {}
+      },
+      "id": "0af0c078-5faf-4ae0-bf02-9ef9efdd347f",
+      "name": "Fetch PostgreSQL Records",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        464,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 3
+      },
+      "id": "61200679-082d-45ba-9c29-3b1f9c374ff7",
+      "name": "Merge All Sources",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        688,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "<__PLACEHOLDER_VALUE__SELECT * FROM table_name WHERE last_synced_at > DATEADD(hour, -2, GETDATE())__>",
+        "options": {}
+      },
+      "id": "7cc463a5-5535-4462-89fd-dd3d234ff20a",
+      "name": "Fetch SQL Server Records",
+      "type": "n8n-nodes-base.microsoftSql",
+      "typeVersion": 1.1,
+      "position": [
+        464,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "url": "<__PLACEHOLDER_VALUE__https://api.example.com/records__>",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "updated_since",
+              "value": "={{ $now.minus({ hours: 2 }).toISO() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ae0858c7-a129-436f-b59f-0a0f180b2b04",
+      "name": "Fetch External System Records",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        464,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "<__PLACEHOLDER_VALUE__webhook-path (e.g., sync-trigger)__>",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "28ef66d9-2c5c-46de-b412-6e8a657354c3",
+      "name": "External System Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        688
+      ],
+      "webhookId": "ede4f625-c6e1-4779-9a65-912c7325762c"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "record_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "email",
+              "value": "={{ $json.email?.toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "3",
+              "name": "full_name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "4",
+              "name": "status",
+              "value": "={{ $json.status?.toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "5",
+              "name": "last_updated",
+              "value": "={{ $json.last_synced_at || $json.updated_at }}",
+              "type": "string"
+            },
+            {
+              "id": "6",
+              "name": "source_system",
+              "value": "={{ $json.source || \"unknown\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ade940b7-f2dc-419e-9909-96bea022b35b",
+      "name": "Normalize Field Names and Formats",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        912,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "compare": "selectedFields",
+        "fieldsToCompare": "record_id,email",
+        "options": {}
+      },
+      "id": "226e3697-67f0-4118-a75b-0ef864b52621",
+      "name": "Remove Duplicate Records",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 1.1,
+      "position": [
+        1136,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "mergeByFields": {
+          "values": [
+            {
+              "field1": "record_id",
+              "field2": "record_id"
+            },
+            {
+              "field1": "email",
+              "field2": "email"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8cfeeb48-a725-4ff3-a155-c7946a812d12",
+      "name": "Compare Source and Target",
+      "type": "n8n-nodes-base.compareDatasets",
+      "typeVersion": 2.3,
+      "position": [
+        1584,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "select",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "<__PLACEHOLDER_VALUE__target_table_name__>"
+        },
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "72a6eb11-6f40-4dcc-a1b9-22b88bd5ad51",
+      "name": "Fetch Target Records",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1360,
+        528
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json._operation }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "create"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "insert"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json._operation }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "update"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "update"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json._operation }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "nothing"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "unchanged"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Conflicts"
+        }
+      },
+      "id": "95202fe2-a5a6-4d8f-b006-66a91a5f9e33",
+      "name": "Route by Sync Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1808,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "<__PLACEHOLDER_VALUE__target_table_name__>"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "record_id": "={{ $json.record_id }}",
+            "email": "={{ $json.email }}",
+            "full_name": "={{ $json.full_name }}",
+            "status": "={{ $json.status }}",
+            "last_updated": "={{ $json.last_updated }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "b33da80c-8801-46ce-9f26-79f96a5a0581",
+      "name": "Insert New Records (PostgreSQL)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2256,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "table": "<__PLACEHOLDER_VALUE__target_table_name__>",
+        "columns": "record_id,email,full_name,status,last_updated"
+      },
+      "id": "0fe4c80f-a38f-4930-8d1e-3be8f0362e05",
+      "name": "Insert New Records (SQL Server)",
+      "type": "n8n-nodes-base.microsoftSql",
+      "typeVersion": 1.1,
+      "position": [
+        2480,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 3
+      },
+      "id": "be073f73-0531-458e-b33b-1bd09be2a9ae",
+      "name": "Merge Sync Results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2704,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "<__PLACEHOLDER_VALUE__target_table_name__>"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email": "={{ $json.email }}",
+            "full_name": "={{ $json.full_name }}",
+            "status": "={{ $json.status }}",
+            "last_updated": "={{ $json.last_updated }}"
+          },
+          "matchingColumns": [
+            "record_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "2795c676-55fe-4366-b6f4-62aeb57aea78",
+      "name": "Update Existing Records (PostgreSQL)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2032,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "table": "<__PLACEHOLDER_VALUE__target_table_name__>",
+        "updateKey": "record_id",
+        "columns": "email,full_name,status,last_updated"
+      },
+      "id": "821a056a-a935-47e0-81a3-4b9156e6ddaa",
+      "name": "Update Existing Records (SQL Server)",
+      "type": "n8n-nodes-base.microsoftSql",
+      "typeVersion": 1.1,
+      "position": [
+        2256,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ \"https://api.example.com/records/\" + $json.record_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"email\": $json.email, \"name\": $json.full_name, \"status\": $json.status } }}",
+        "options": {}
+      },
+      "id": "93ad59b2-4131-45f0-b3ca-2578b3be1043",
+      "name": "Update External System",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2480,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "or",
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.error }}",
+              "operator": {
+                "type": "string",
+                "operation": "exists"
+              },
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8b524e4c-f0cd-48f0-816c-a766811d9087",
+      "name": "Check for Errors",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2032,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "<__PLACEHOLDER_VALUE__sync-alerts@example.com__>",
+        "toEmail": "<__PLACEHOLDER_VALUE__admin@example.com__>",
+        "subject": "Data Sync Error Alert",
+        "html": "={{ \"<h2>Sync Error Detected</h2><p>Workflow: \" + $workflow.name + \"</p><p>Execution ID: \" + $execution.id + \"</p><p>Error: \" + $json.error + \"</p><p>Record ID: \" + $json.record_id + \"</p>\" }}",
+        "options": {}
+      },
+      "id": "38b103bf-7a4b-4cba-8679-6af4fcc7faa9",
+      "name": "Send Error Alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2256,
+        688
+      ],
+      "webhookId": "e155295c-89cb-45a2-a4b6-27c42e951da1"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE sync_records SET last_synced_at = $1, sync_status = $2 WHERE record_id = $3",
+        "options": {
+          "queryReplacement": "={{ $now.toISO() }},success,{{ $json.record_id }}"
+        }
+      },
+      "id": "53b199fb-e850-4058-8477-c16c1fb1b8e5",
+      "name": "Update Sync Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2928,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "sync_records",
+        "options": {}
+      },
+      "id": "48c53136-403d-48c3-8df9-a5804c446a5a",
+      "name": "Aggregate Sync Log",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        3152,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "name",
+          "value": "sync_audit_log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "workflow_run_id": "={{ $execution.id }}",
+            "sync_type": "={{ $(\"Hourly Sync Schedule\").item ? \"scheduled\" : \"webhook\" }}",
+            "records_processed": "={{ $json.sync_records.length }}",
+            "sync_timestamp": "={{ $now.toISO() }}",
+            "status": "completed"
+          }
+        },
+        "options": {}
+      },
+      "id": "b245ea6d-bc7a-48c6-a04e-71926128d458",
+      "name": "Insert Audit Log",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3376,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"success\", \"records_synced\": $(\"Aggregate Sync Log\").item.json.sync_records.length, \"execution_id\": $execution.id } }}",
+        "options": {}
+      },
+      "id": "ae5b5959-6fbb-414f-9b86-47f3d945e5cb",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3600,
+        400
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Hourly Sync Schedule": {
+      "main": [
+        [
+          {
+            "node": "Fetch PostgreSQL Records",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch SQL Server Records",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch External System Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch PostgreSQL Records": {
+      "main": [
+        [
+          {
+            "node": "Merge All Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge All Sources": {
+      "main": [
+        [
+          {
+            "node": "Normalize Field Names and Formats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch SQL Server Records": {
+      "main": [
+        [
+          {
+            "node": "Merge All Sources",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Fetch External System Records": {
+      "main": [
+        [
+          {
+            "node": "Merge All Sources",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "External System Webhook": {
+      "main": [
+        [
+          {
+            "node": "Fetch PostgreSQL Records",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch SQL Server Records",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch External System Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Field Names and Formats": {
+      "main": [
+        [
+          {
+            "node": "Remove Duplicate Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Duplicate Records": {
+      "main": [
+        [
+          {
+            "node": "Compare Source and Target",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Target Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare Source and Target": {
+      "main": [
+        [
+          {
+            "node": "Route by Sync Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Target Records": {
+      "main": [
+        [
+          {
+            "node": "Compare Source and Target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Sync Action": {
+      "main": [
+        [
+          {
+            "node": "Insert New Records (PostgreSQL)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Existing Records (PostgreSQL)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge Sync Results",
+            "type": "main",
+            "index": 2
+          }
+        ],
+        [
+          {
+            "node": "Check for Errors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert New Records (PostgreSQL)": {
+      "main": [
+        [
+          {
+            "node": "Insert New Records (SQL Server)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert New Records (SQL Server)": {
+      "main": [
+        [
+          {
+            "node": "Merge Sync Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Sync Results": {
+      "main": [
+        [
+          {
+            "node": "Update Sync Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Existing Records (PostgreSQL)": {
+      "main": [
+        [
+          {
+            "node": "Update Existing Records (SQL Server)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Existing Records (SQL Server)": {
+      "main": [
+        [
+          {
+            "node": "Update External System",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update External System": {
+      "main": [
+        [
+          {
+            "node": "Merge Sync Results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Check for Errors": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Sync Status": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Sync Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Sync Log": {
+      "main": [
+        [
+          {
+            "node": "Insert Audit Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Audit Log": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "5ee2117c-3bfd-4844-bdeb-749ad2f6b6a1",
+  "meta": {
+    "instanceId": "508bd08ea0e578cd1d724631f38f106cb4e6ff197483049e7c92500408fcd471"
+  },
+  "nodeGroups": [],
+  "id": "hgeOPPkmGxu8PXjN",
+  "tags": []
+}
